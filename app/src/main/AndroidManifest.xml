@@ -11,14 +11,12 @@
     <application
         android:name=".DroidSpaceApp"
         android:allowBackup="false"
-        android:extractNativeLibs="false"
         android:icon="@android:drawable/sym_def_app_icon"
         android:label="DroidSpace VM"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:networkSecurityConfig="@xml/network_security_config">
 
-        <!-- No orientation/resizability lock for Android 17 sw>=600dp -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -29,7 +27,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Stub Proxy Activities mapped to isolated sandbox processes -->
         <activity
             android:name="com.droidspace.core.proxy.ProxyActivity$P0"
             android:exported="false"

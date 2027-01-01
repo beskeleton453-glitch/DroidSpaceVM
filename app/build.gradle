@@ -53,8 +53,3 @@ android {
         }
     }
 }
-
-dependencies {
-    // Pure Android SDK + minimal AndroidX Core for fast, reliable 16KB-compatible build
-    implementation 'androidx.core:core:1.15.0'
-}
