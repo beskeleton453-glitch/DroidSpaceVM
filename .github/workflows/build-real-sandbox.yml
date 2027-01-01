@@ -14,7 +14,46 @@ jobs:
       - name: Clone Blacks-BlackBox (Android 14-16 real virtualization engine)
         run: |
           git clone --depth 1 https://github.com/Black00Z/Blacks-BlackBox.git bbox
-          ls -la bbox
+
+      - name: Patch BlackBox for stability (largeHeap, GMS detection, crash reduction)
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          import re
+
+          # 1. Enable android:largeHeap="true" in app AndroidManifest.xml
+          manifest = Path("bbox/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              txt = manifest.read_text(encoding="utf-8")
+              if 'android:largeHeap=' not in txt:
+                  txt = re.sub(
+                      r'(<application\b)',
+                      r'\1\n        android:largeHeap="true"',
+                      txt,
+                      count=1
+                  )
+                  manifest.write_text(txt, encoding="utf-8")
+                  print("Patched: android:largeHeap=true in app/AndroidManifest.xml")
+              else:
+                  print("Already has android:largeHeap")
+
+          # 2. Check & report GMS support files inside Bcore
+          bcore = Path("bbox/Bcore")
+          gms_files = list(bcore.rglob("*Gms*")) + list(bcore.rglob("*gms*"))
+          print("Found GMS-related files in Bcore:")
+          for p in sorted(set(gms_files))[:30]:
+              print(" -", p)
+
+          # 3. Check 16KB page-size linker flags in Bcore CMakeLists.txt
+          for cmake in bcore.rglob("CMakeLists.txt"):
+              c_txt = cmake.read_text(encoding="utf-8")
+              if "max-page-size=16384" not in c_txt:
+                  c_txt += "\n# Ensure 16 KB ELF LOAD alignment for Android 15-17\nset(CMAKE_SHARED_LINKER_FLAGS \"${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384\")\n"
+                  cmake.write_text(c_txt, encoding="utf-8")
+                  print("Patched 16KB linker flags in", cmake)
+              else:
+                  print("Already has 16KB linker flags in", cmake)
+          EOF
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -46,5 +85,5 @@ jobs:
       - name: Upload Real Sandbox APK
         uses: actions/upload-artifact@v4
         with:
-          name: DroidSpaceVM-BlackBox-RealSandbox-apk
+          name: DroidSpaceVM-BlackBox-Optimized-apk
           path: bbox/app/build/outputs/apk/**/*.apk
