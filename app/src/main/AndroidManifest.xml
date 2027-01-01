@@ -1,6 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <application android:label="DroidSpaceVM" android:theme="@android:style/Theme.Material.NoActionBar">
-    <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
-  </application>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:name=".DroidSpaceApp"
+        android:allowBackup="false"
+        android:extractNativeLibs="false"
+        android:icon="@android:drawable/sym_def_app_icon"
+        android:label="DroidSpace VM"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:networkSecurityConfig="@xml/network_security_config">
+
+        <!-- No orientation/resizability lock for Android 17 sw>=600dp -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Stub Proxy Activities mapped to isolated sandbox processes -->
+        <activity
+            android:name="com.droidspace.core.proxy.ProxyActivity$P0"
+            android:exported="false"
+            android:process=":p0"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
+        <activity
+            android:name="com.droidspace.core.proxy.ProxyActivity$P1"
+            android:exported="false"
+            android:process=":p1"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
+        <activity
+            android:name="com.droidspace.core.proxy.ProxyActivity$P2"
+            android:exported="false"
+            android:process=":p2"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
+        <activity
+            android:name="com.droidspace.core.proxy.ProxyActivity$P3"
+            android:exported="false"
+            android:process=":p3"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
+
+        <service
+            android:name="com.droidspace.core.service.VirtualDaemonService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:process=":vm_daemon">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Isolated application sandbox process orchestration" />
+        </service>
+    </application>
 </manifest>

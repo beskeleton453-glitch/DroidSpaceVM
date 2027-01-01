@@ -1,2 +1,60 @@
-plugins { id 'com.android.application' }
-android { namespace 'com.droidspace.vm'; compileSdk 34; defaultConfig { applicationId "com.droidspace.vm"; minSdk 24; targetSdk 34; versionCode 1; versionName "1.0" }; compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 } }
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.droidspace.vm'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId "com.droidspace.vm"
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName "1.0.0-a15-17"
+
+        ndk {
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+
+        externalNativeBuild {
+            cmake {
+                cppFlags "-std=c++20 -Wall -O2"
+                arguments "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.22.1"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+}
+
+dependencies {
+    // Pure Android SDK + minimal AndroidX Core for fast, reliable 16KB-compatible build
+    implementation 'androidx.core:core:1.15.0'
+}
