@@ -4,7 +4,10 @@ import android.app.ActivityOptions;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import com.droidspace.core.compat.Elf16kChecker;
@@ -66,15 +69,64 @@ public final class VirtualCore {
         );
     }
 
+    public Drawable loadAppIcon(String packageName, String apkPath) {
+        PackageManager pm = hostContext.getPackageManager();
+        try {
+            return pm.getApplicationIcon(packageName);
+        } catch (Throwable ignored) {}
+        try {
+            if (apkPath != null && new File(apkPath).exists()) {
+                PackageInfo pi = pm.getPackageArchiveInfo(apkPath, 0);
+                if (pi != null && pi.applicationInfo != null) {
+                    pi.applicationInfo.sourceDir = apkPath;
+                    pi.applicationInfo.publicSourceDir = apkPath;
+                    return pm.getApplicationIcon(pi.applicationInfo);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return hostContext.getApplicationInfo().loadIcon(pm);
+    }
+
     public VirtualAppInfo installFromHost(String packageName, int userId) throws Exception {
         PackageManager pm = hostContext.getPackageManager();
         ApplicationInfo appInfo = Build.VERSION.SDK_INT >= 33
                 ? pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
                 : pm.getApplicationInfo(packageName, 0);
         String label = pm.getApplicationLabel(appInfo).toString();
-        File srcApk = new File(appInfo.sourceDir);
-        File dstApk = env.apkFile(userId, packageName);
+        return installApkFile(new File(appInfo.sourceDir), packageName, label, userId);
+    }
 
+    public VirtualAppInfo installFromUri(Uri uri, int userId) throws Exception {
+        File tmpApk = new File(hostContext.getCacheDir(), "import_" + System.currentTimeMillis() + ".apk");
+        try (InputStream in = hostContext.getContentResolver().openInputStream(uri);
+             FileOutputStream out = new FileOutputStream(tmpApk)) {
+            if (in == null) throw new IllegalStateException("Không đọc được file APK đã chọn");
+            byte[] buf = new byte[16384];
+            int r;
+            while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
+        }
+        PackageManager pm = hostContext.getPackageManager();
+        PackageInfo pi = pm.getPackageArchiveInfo(tmpApk.getAbsolutePath(), 0);
+        if (pi == null || pi.packageName == null) {
+            tmpApk.delete();
+            throw new IllegalArgumentException("File không phải APK hợp lệ");
+        }
+        String label = pi.packageName;
+        if (pi.applicationInfo != null) {
+            pi.applicationInfo.sourceDir = tmpApk.getAbsolutePath();
+            pi.applicationInfo.publicSourceDir = tmpApk.getAbsolutePath();
+            CharSequence l = pm.getApplicationLabel(pi.applicationInfo);
+            if (l != null) label = l.toString();
+        }
+        try {
+            return installApkFile(tmpApk, pi.packageName, label, userId);
+        } finally {
+            tmpApk.delete();
+        }
+    }
+
+    private VirtualAppInfo installApkFile(File srcApk, String packageName, String label, int userId) throws Exception {
+        File dstApk = env.apkFile(userId, packageName);
         if (dstApk.exists()) dstApk.setWritable(true);
         try (InputStream in = new FileInputStream(srcApk);
              FileOutputStream out = new FileOutputStream(dstApk)) {
@@ -189,6 +241,7 @@ public final class VirtualCore {
         Intent intent = new Intent(context, ProxyActivity.forSlot(target.assignedSlot));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         intent.putExtra(ProxyActivity.EXTRA_TARGET_PKG, target.packageName);
+        intent.putExtra(ProxyActivity.EXTRA_TARGET_LABEL, target.label);
         intent.putExtra(ProxyActivity.EXTRA_USER_ID, target.userId);
         intent.putExtra(ProxyActivity.EXTRA_APK_PATH, target.apkPath);
         intent.putExtra(ProxyActivity.EXTRA_DATA_DIR, target.dataDir);

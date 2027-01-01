@@ -2,16 +2,16 @@ package com.droidspace.vm;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -19,13 +19,13 @@ import android.widget.Toast;
 import com.droidspace.core.VirtualCore;
 import com.droidspace.core.model.CompatReport;
 import com.droidspace.core.model.VirtualAppInfo;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 public class MainActivity extends Activity {
+    private static final int REQ_PICK_APP = 2001;
+
     private int selectedUserId = 0;
-    private LinearLayout listContainer;
+    private LinearLayout gridContainer;
     private LinearLayout spaceRow;
     private TextView statusText;
     private VirtualCore core;
@@ -38,67 +38,60 @@ public class MainActivity extends Activity {
         refreshUi();
     }
 
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_APP && resultCode == RESULT_OK) {
+            refreshUi();
+        }
+    }
+
     private ScrollView buildUi() {
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.parseColor("#0B0F17"));
+        scroll.setBackgroundColor(Color.parseColor("#F5F7FA"));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(44, 68, 44, 68);
+        root.setPadding(dp(16), dp(36), dp(16), dp(28));
 
         TextView title = new TextView(this);
         title.setText("DroidSpace VM");
-        title.setTextSize(26f);
+        title.setTextSize(24f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(Color.parseColor("#F1F5F9"));
+        title.setTextColor(Color.parseColor("#111827"));
         root.addView(title);
 
+        CompatReport r = core.runCompatibilityCheck();
         TextView subtitle = new TextView(this);
-        subtitle.setText("Android 15–17 Sandbox • 16KB Page Ready");
-        subtitle.setTextSize(13f);
-        subtitle.setTextColor(Color.parseColor("#4FD1C5"));
-        subtitle.setPadding(0, 6, 0, 28);
+        subtitle.setText("API " + r.sdkInt + " • " + r.pageSizeKb + " KB page • Native " + (r.nativeLoaded ? "OK" : "Fallback"));
+        subtitle.setTextSize(12.5f);
+        subtitle.setTextColor(Color.parseColor("#16A34A"));
+        subtitle.setPadding(0, dp(2), 0, dp(14));
         root.addView(subtitle);
 
-        // Compatibility card
-        CompatReport r = core.runCompatibilityCheck();
-        LinearLayout compatCard = card("#1C2536");
-        TextView compatTitle = new TextView(this);
-        compatTitle.setText("API " + r.sdkInt + "  •  Page Size " + r.pageSizeKb + " KB  •  Native " + (r.nativeLoaded ? "OK" : "Fallback"));
-        compatTitle.setTextSize(14f);
-        compatTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        compatTitle.setTextColor(Color.parseColor("#F1F5F9"));
-        TextView compatSub = new TextView(this);
-        compatSub.setText(
-                "Safer DCL (RO): " + (r.dclReadOnlyRequired ? "Bắt buộc" : "Tùy chọn") +
-                "  |  Static Final Lock: " + (r.staticFinalLocked ? "Bật" : "Tắt") +
-                "  |  BAL Hardened: " + (r.balHardened ? "Bật" : "Tắt"));
-        compatSub.setTextSize(12f);
-        compatSub.setTextColor(Color.parseColor("#CBD5E1"));
-        compatSub.setPadding(0, 8, 0, 0);
-        compatCard.addView(compatTitle);
-        compatCard.addView(compatSub);
-        root.addView(compatCard, withMargin(0, 0, 0, 24));
-
-        // Space selector
+        // Space selector tabs
         spaceRow = new LinearLayout(this);
         spaceRow.setOrientation(LinearLayout.HORIZONTAL);
-        root.addView(spaceRow, withMargin(0, 0, 0, 20));
+        root.addView(spaceRow, withMargin(0, 0, 0, dp(14)));
 
-        // Add app button
-        Button addBtn = styledButton("+ Thêm ứng dụng vào Space", "#4FD1C5", "#0B0F17");
-        addBtn.setOnClickListener(v -> openAppPicker());
-        root.addView(addBtn, withMargin(0, 0, 0, 24));
+        // Action button -> full-screen AppPickerActivity with icons + A-Z + APK import
+        Button addBtn = pillButton("+  Thêm app / Nhập APK vào Space", "#22C55E", "#FFFFFF");
+        addBtn.setOnClickListener(v -> {
+            Intent i = new Intent(this, AppPickerActivity.class);
+            i.putExtra(AppPickerActivity.EXTRA_USER_ID, selectedUserId);
+            startActivityForResult(i, REQ_PICK_APP);
+        });
+        root.addView(addBtn, withMargin(0, 0, 0, dp(16)));
 
         statusText = new TextView(this);
-        statusText.setTextColor(Color.parseColor("#94A3B8"));
-        statusText.setTextSize(12f);
-        statusText.setPadding(0, 0, 0, 16);
+        statusText.setTextColor(Color.parseColor("#6B7280"));
+        statusText.setTextSize(12.5f);
+        statusText.setPadding(dp(4), 0, 0, dp(10));
         root.addView(statusText);
 
-        listContainer = new LinearLayout(this);
-        listContainer.setOrientation(LinearLayout.VERTICAL);
-        root.addView(listContainer);
+        gridContainer = new LinearLayout(this);
+        gridContainer.setOrientation(LinearLayout.VERTICAL);
+        root.addView(gridContainer);
 
         scroll.addView(root);
         return scroll;
@@ -109,122 +102,116 @@ public class MainActivity extends Activity {
         for (int i = 0; i < 3; i++) {
             final int id = i;
             boolean active = (id == selectedUserId);
-            Button b = styledButton("Space #" + id, active ? "#818CF8" : "#1C2536", active ? "#0B0F17" : "#E2E8F0");
+            Button b = pillButton(
+                    "Space #" + id,
+                    active ? "#2563EB" : "#E5E7EB",
+                    active ? "#FFFFFF" : "#374151"
+            );
             b.setOnClickListener(v -> {
                 selectedUserId = id;
                 refreshUi();
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(i == 0 ? 0 : 8, 0, i == 2 ? 0 : 8, 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+            lp.setMargins(i == 0 ? 0 : dp(4), 0, i == 2 ? 0 : dp(4), 0);
             spaceRow.addView(b, lp);
         }
 
-        listContainer.removeAllViews();
+        gridContainer.removeAllViews();
         List<VirtualAppInfo> apps = core.listClonedApps(selectedUserId);
-        statusText.setText("Space #" + selectedUserId + ": " + apps.size() + " ứng dụng đã cô lập");
+        statusText.setText("Space #" + selectedUserId + " — " + apps.size() + " ứng dụng (nhấn giữ để xóa)");
 
         if (apps.isEmpty()) {
+            LinearLayout emptyBox = card("#FFFFFF");
+            emptyBox.setGravity(Gravity.CENTER);
             TextView empty = new TextView(this);
-            empty.setText("Chưa có ứng dụng nào trong Space #" + selectedUserId + ".\nNhấn \"+ Thêm ứng dụng vào Space\" để bắt đầu.");
-            empty.setTextColor(Color.parseColor("#64748B"));
+            empty.setText("Chưa có ứng dụng nào.\nNhấn \"+ Thêm app / Nhập APK\" để chọn app có biểu tượng hoặc tải file .apk.");
+            empty.setTextColor(Color.parseColor("#6B7280"));
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(24, 64, 24, 64);
-            listContainer.addView(empty);
+            empty.setPadding(dp(12), dp(24), dp(12), dp(24));
+            emptyBox.addView(empty);
+            gridContainer.addView(emptyBox);
             return;
         }
 
-        for (VirtualAppInfo app : apps) {
-            LinearLayout c = card("#131A26");
-            TextView name = new TextView(this);
-            name.setText(app.label + "   [" + (app.is16KbAligned ? "16KB OK" : "4KB WARN") + "]");
-            name.setTextSize(15f);
-            name.setTypeface(Typeface.DEFAULT_BOLD);
-            name.setTextColor(app.is16KbAligned ? Color.parseColor("#34D399") : Color.parseColor("#FBBF24"));
-
-            TextView meta = new TextView(this);
-            meta.setText(app.packageName + "\nSlot :p" + app.assignedSlot + "  •  " + app.sizeMb + " MB");
-            meta.setTextSize(12f);
-            meta.setTextColor(Color.parseColor("#94A3B8"));
-            meta.setPadding(0, 6, 0, 14);
-
-            LinearLayout actions = new LinearLayout(this);
-            actions.setOrientation(LinearLayout.HORIZONTAL);
-            Button openBtn = styledButton("Mở", "#4FD1C5", "#0B0F17");
-            openBtn.setOnClickListener(v -> {
-                if (!core.launchVirtualApp(this, app.packageName, app.userId)) {
-                    Toast.makeText(this, "Không thể mở " + app.label, Toast.LENGTH_SHORT).show();
+        // 3-column launcher grid with REAL app icons
+        int cols = 3;
+        for (int i = 0; i < apps.size(); i += cols) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < cols; c++) {
+                int idx = i + c;
+                LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                cellLp.setMargins(c == 0 ? 0 : dp(5), 0, c == cols - 1 ? 0 : dp(5), dp(10));
+                if (idx < apps.size()) {
+                    row.addView(buildAppTile(apps.get(idx)), cellLp);
+                } else {
+                    row.addView(new LinearLayout(this), cellLp);
                 }
-            });
-            Button wipeBtn = styledButton("Xóa", "#334155", "#F8FAFC");
-            wipeBtn.setOnClickListener(v -> {
-                core.uninstallVirtualApp(app.packageName, app.userId);
-                Toast.makeText(this, "Đã xóa " + app.label, Toast.LENGTH_SHORT).show();
-                refreshUi();
-            });
-            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp1.setMargins(0, 0, 10, 0);
-            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            actions.addView(openBtn, lp1);
-            actions.addView(wipeBtn, lp2);
-
-            c.addView(name);
-            c.addView(meta);
-            c.addView(actions);
-            listContainer.addView(c, withMargin(0, 0, 0, 16));
+            }
+            gridContainer.addView(row);
         }
     }
 
-    private void openAppPicker() {
-        PackageManager pm = getPackageManager();
-        List<ApplicationInfo> all = Build.VERSION.SDK_INT >= 33
-                ? pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
-                : pm.getInstalledApplications(0);
-        List<ApplicationInfo> candidates = new ArrayList<>();
-        String self = getPackageName();
-        for (ApplicationInfo info : all) {
-            if ((info.flags & ApplicationInfo.FLAG_SYSTEM) == 0 && !info.packageName.equals(self)) {
-                candidates.add(info);
-            }
-        }
-        candidates.sort(Comparator.comparing(a -> pm.getApplicationLabel(a).toString().toLowerCase()));
-        if (candidates.isEmpty()) {
-            Toast.makeText(this, "Không tìm thấy ứng dụng người dùng nào khác", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String[] labels = new String[candidates.size()];
-        for (int i = 0; i < candidates.size(); i++) {
-            labels[i] = pm.getApplicationLabel(candidates.get(i)) + "\n" + candidates.get(i).packageName;
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("Nhân bản vào Space #" + selectedUserId)
-                .setItems(labels, (d, which) -> {
-                    String pkg = candidates.get(which).packageName;
-                    try {
-                        VirtualAppInfo cloned = core.installFromHost(pkg, selectedUserId);
-                        Toast.makeText(this, "Đã nhân bản " + cloned.label, Toast.LENGTH_SHORT).show();
+    private LinearLayout buildAppTile(VirtualAppInfo app) {
+        LinearLayout tile = card("#FFFFFF");
+        tile.setGravity(Gravity.CENTER_HORIZONTAL);
+        tile.setPadding(dp(10), dp(14), dp(10), dp(12));
+
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(core.loadAppIcon(app.packageName, app.apkPath));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(52), dp(52));
+        tile.addView(icon, iconLp);
+
+        TextView name = new TextView(this);
+        name.setText(app.label);
+        name.setTextSize(12.5f);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setTextColor(Color.parseColor("#111827"));
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setGravity(Gravity.CENTER);
+        name.setPadding(0, dp(8), 0, dp(2));
+        tile.addView(name);
+
+        TextView badge = new TextView(this);
+        badge.setText(app.is16KbAligned ? "16KB • :p" + app.assignedSlot : "4KB • :p" + app.assignedSlot);
+        badge.setTextSize(10f);
+        badge.setTextColor(Color.parseColor(app.is16KbAligned ? "#16A34A" : "#D97706"));
+        tile.addView(badge);
+
+        tile.setOnClickListener(v -> core.launchVirtualApp(this, app.packageName, app.userId));
+        tile.setOnLongClickListener(v -> {
+            new AlertDialog.Builder(this)
+                    .setTitle(app.label)
+                    .setMessage("Xóa dữ liệu của " + app.packageName + " khỏi Space #" + app.userId + "?")
+                    .setPositiveButton("Xóa", (d, w) -> {
+                        core.uninstallVirtualApp(app.packageName, app.userId);
+                        Toast.makeText(this, "Đã xóa " + app.label, Toast.LENGTH_SHORT).show();
                         refreshUi();
-                    } catch (Exception e) {
-                        Toast.makeText(this, "Lỗi: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                })
-                .show();
+                    })
+                    .setNegativeButton("Hủy", null)
+                    .show();
+            return true;
+        });
+        return tile;
     }
 
     private LinearLayout card(String hexBg) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.parseColor(hexBg));
-        bg.setCornerRadius(28f);
+        bg.setCornerRadius(dp(16));
         LinearLayout ll = new LinearLayout(this);
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setBackground(bg);
-        ll.setPadding(36, 32, 36, 32);
+        ll.setElevation(4f);
+        ll.setPadding(dp(14), dp(14), dp(14), dp(14));
         return ll;
     }
 
-    private Button styledButton(String text, String hexBg, String hexText) {
+    private Button pillButton(String text, String hexBg, String hexText) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.parseColor(hexBg));
-        bg.setCornerRadius(22f);
+        bg.setCornerRadius(dp(20));
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
@@ -239,5 +226,9 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(l, t, r, b);
         return lp;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 }
