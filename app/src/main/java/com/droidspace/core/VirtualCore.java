@@ -197,7 +197,7 @@ public final class VirtualCore {
         if (Build.VERSION.SDK_INT >= 36) {
             options = ActivityOptions.makeBasic()
                     .setPendingIntentCreatorBackgroundActivityStartMode(
-                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE)
+                            4 /* ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE (API 36+) */)
                     .toBundle();
         }
         context.startActivity(intent, options);
