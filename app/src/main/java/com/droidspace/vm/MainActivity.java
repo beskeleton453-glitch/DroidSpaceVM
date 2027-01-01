@@ -178,7 +178,7 @@ public class MainActivity extends Activity {
         PackageManager pm = getPackageManager();
         List<ApplicationInfo> all = Build.VERSION.SDK_INT >= 33
                 ? pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
-                : pm.getApplicationInfoList(0);
+                : pm.getInstalledApplications(0);
         List<ApplicationInfo> candidates = new ArrayList<>();
         String self = getPackageName();
         for (ApplicationInfo info : all) {
